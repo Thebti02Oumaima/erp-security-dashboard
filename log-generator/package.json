@@ -1,0 +1,12 @@
+{
+  "name": "log-generator",
+  "version": "0.1.0",
+  "private": true,
+  "main": "generate.js",
+  "scripts": {
+    "start": "node generate.js"
+  },
+  "dependencies": {
+    "pg": "8.12.0"
+  }
+}

@@ -1,0 +1,67 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Role {
+  id          String @id @default(uuid())
+  name        String @unique
+  permissions String
+  users       User[]
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  mfaEnabled   Boolean  @default(false)
+  role         Role     @relation(fields: [roleId], references: [id])
+  roleId       String
+  createdAt    DateTime @default(now())
+  auditTrail   AuditTrail[]
+}
+
+model Log {
+  id        String   @id @default(uuid())
+  type      String
+  sourceIp  String
+  userRef   String?
+  status    String
+  timestamp DateTime @default(now())
+  rawData   Json?
+  score     AnomalyScore?
+  alerts    Alert[]
+}
+
+model AnomalyScore {
+  id           String @id @default(uuid())
+  log          Log    @relation(fields: [logId], references: [id])
+  logId        String @unique
+  score        Int
+  modelVersion String
+  explanation  String?
+}
+
+model Alert {
+  id         String    @id @default(uuid())
+  log        Log       @relation(fields: [logId], references: [id])
+  logId      String
+  severity   String
+  status     String    @default("nouvelle")
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+}
+
+model AuditTrail {
+  id        String   @id @default(uuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  action    String
+  target    String
+  timestamp DateTime @default(now())
+}

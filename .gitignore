@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+web/.next/
+web/out/
+web/build/
+
+# Environnement
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# n8n
+n8n/.n8n/
+
+# Docker
+docker-data/
+
+# Divers
+.DS_Store
+*.pem
+.vscode/
+.idea/
