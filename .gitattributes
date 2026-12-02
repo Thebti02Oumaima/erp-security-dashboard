@@ -1,0 +1,20 @@
+# Par défaut : fichiers texte normalisés en LF dans l'index et à l'extraction
+# (évite les CRLF signalés par `git diff --check`). Les règles suivantes priment.
+* text=auto eol=lf
+
+# Scripts et fichiers lus par des conteneurs Linux : toujours LF, même sous
+# Windows (core.autocrlf=true convertirait en CRLF → « set: illegal option »).
+*.sh        text eol=lf
+Caddyfile*  text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+Dockerfile  text eol=lf
+.env.example text eol=lf
+
+# Scripts PowerShell : CRLF (convention Windows)
+*.ps1       text eol=crlf
+
+# Binaires
+*.png       binary
+*.exe       binary
+*.dockerignore text eol=lf

@@ -1,0 +1,108 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Sécurité : audit npm, détection de secrets (Gitleaks), SAST (CodeQL).
+# Push/PR vers main, chaque lundi 08:00 UTC, ou manuellement.
+# ─────────────────────────────────────────────────────────────────────────────
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── npm audit : RAPPORT uniquement (aucune correction automatique) ──────────
+  npm-audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Audit (niveau ≥ moderate), rapport JSON
+        # Ne modifie jamais les dépendances (pas de `npm audit fix`). Les
+        # vulnérabilités sont publiées en avertissements + résumé du job ;
+        # la correction se fait par PR revue (Dependabot ou manuelle).
+        run: |
+          npm audit --json --audit-level=moderate > npm-audit-report.json || true
+          node - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          const r = require('./npm-audit-report.json');
+          const v = r.metadata?.vulnerabilities ?? {};
+          console.log('### npm audit');
+          console.log(`critical: ${v.critical ?? 0} · high: ${v.high ?? 0} · moderate: ${v.moderate ?? 0} · low: ${v.low ?? 0}`);
+          console.log('\n| Paquet | Sévérité | Correctif |\n|---|---|---|');
+          for (const [name, d] of Object.entries(r.vulnerabilities ?? {})) {
+            if (!['moderate', 'high', 'critical'].includes(d.severity)) continue;
+            const fix = d.fixAvailable === true ? 'oui'
+              : d.fixAvailable ? `${d.fixAvailable.name}@${d.fixAvailable.version}${d.fixAvailable.isSemVerMajor ? ' (majeure)' : ''}` : 'aucun';
+            console.log(`| ${name} | ${d.severity} | ${fix} |`);
+            process.stderr.write(`::warning title=npm audit (${d.severity})::${name} — correctif : ${fix}\n`);
+          }
+          EOF
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-audit-report-${{ github.run_number }}
+          path: web/npm-audit-report.json
+          retention-days: 30
+
+  # ── Gitleaks : secrets dans TOUT l'historique Git ──────────────────────────
+  gitleaks:
+    name: Gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Gitleaks 8.30.1 (binaire officiel, checksum vérifié)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "/tmp/${tarball}" "${base}/${tarball}"
+          curl -fsSL -o /tmp/checksums.txt "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          (cd /tmp && grep " ${tarball}\$" checksums.txt | sha256sum -c -)
+          tar -xzf "/tmp/${tarball}" -C /tmp gitleaks
+          # --redact : aucun secret trouvé n'est affiché dans les journaux
+          /tmp/gitleaks git --redact --verbose --exit-code 1 .
+
+  # ── CodeQL (SAST JavaScript/TypeScript) ─────────────────────────────────────
+  codeql:
+    name: CodeQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write   # publication des résultats dans l'onglet Security
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:javascript-typescript

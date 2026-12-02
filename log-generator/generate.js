@@ -8,7 +8,16 @@ const { Client } = require("pg");
 const INTERVAL_MS = Number(process.env.INTERVAL_MS || 3000);
 const DATABASE_URL = process.env.DATABASE_URL;
 
-const USERS = ["j.dupont", "a.martin", "s.ben-ali", "svc-billing", "svc-hr"];
+const USERS = [
+  "m.ben-amor",     // Mohamed Ben Amor
+  "a.chaouch",      // Amine Chaouch
+  "s.ben-ali",      // Sara Ben Ali
+  "y.trabelsi",     // Youssef Trabelsi
+  "m.driss",        // Meriem Driss
+  "k.mansouri",     // Khalil Mansouri
+  "svc-billing",    // Service Facturation
+  "svc-hr",         // Service RH
+];
 const TYPES = ["login_attempt", "api_call", "server_error"];
 const IPS = ["192.168.1.45", "192.168.1.12", "10.0.4.12", "41.226.12.8", "203.0.113.7"];
 
@@ -45,6 +54,12 @@ async function main() {
   }
 
   const client = new Client({ connectionString: DATABASE_URL });
+  // Connexion perdue (redémarrage PostgreSQL…) : on quitte en erreur pour que
+  // la politique `restart: unless-stopped` relance proprement le conteneur.
+  client.on("error", (err) => {
+    console.error("Connexion PostgreSQL perdue :", err.message);
+    process.exit(1);
+  });
   await client.connect();
   console.log(`Générateur de logs démarré (intervalle : ${INTERVAL_MS}ms)`);
 
@@ -63,4 +78,10 @@ async function main() {
   }, INTERVAL_MS);
 }
 
-main();
+main().catch((err) => {
+  console.error("Démarrage impossible :", err.message);
+  process.exit(1);
+});
+
+// Arrêt propre sur `docker compose stop` (SIGTERM)
+process.on("SIGTERM", () => process.exit(0));

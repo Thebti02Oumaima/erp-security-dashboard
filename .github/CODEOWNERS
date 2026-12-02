@@ -1,0 +1,3 @@
+# Relecteurs automatiques des Pull Requests (y compris Dependabot).
+# Remplace l'option `reviewers` de dependabot.yml, retirée par GitHub.
+* @Thebti02Oumaima

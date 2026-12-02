@@ -1,0 +1,16 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Configuration partielle du backend S3 — copier vers backend.hcl (gitignoré) :
+#   cp backend.hcl.example backend.hcl
+# Puis :
+#   terraform init -backend-config=backend.hcl
+#
+# Le bucket et la table de verrouillage sont créés par ../bootstrap.
+# Aucun secret ici (uniquement des noms de ressources).
+# ─────────────────────────────────────────────────────────────────────────────
+
+bucket         = "CHANGE_ME-terraform-state"
+key            = "erp-security-dashboard/dev/terraform.tfstate"
+region         = "eu-west-1"
+dynamodb_table = "terraform-locks"
+encrypt        = true
+kms_key_id     = "alias/terraform-state"

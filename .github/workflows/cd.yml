@@ -1,0 +1,142 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# CD — après un CI RÉUSSI sur un push vers main.
+#
+#  1. publish-ghcr : publie ghcr.io/<owner en minuscules>/erp-security-dashboard
+#                    avec le tag immuable sha-<commit testé>. Jamais « latest ».
+#                    Ne nécessite que GITHUB_TOKEN → ne peut pas échouer faute
+#                    de configuration AWS.
+#  2. deploy-aws   : pousse la MÊME image vers Amazon ECR. Exécuté UNIQUEMENT si
+#                    la variable de dépôt ENABLE_AWS_DEPLOY vaut 'true' ; sinon
+#                    le job est « skipped » (le workflow reste vert).
+#
+# Le commit déployé est github.event.workflow_run.head_sha (celui que le CI a
+# testé) et NON github.sha (dernier commit de main au moment du déclenchement).
+# ─────────────────────────────────────────────────────────────────────────────
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+
+# Jamais deux publications/déploiements simultanés ; aucun n'est interrompu
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+jobs:
+  publish-ghcr:
+    name: Publish image (GHCR)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Nom d'image (minuscules) et tag immuable
+        id: meta
+        env:
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          # GHCR refuse les majuscules : le propriétaire du dépôt en contient
+          echo "image=ghcr.io/${OWNER,,}/erp-security-dashboard" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${SHA}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build & push (tag sha- uniquement)
+        uses: docker/build-push-action@v7
+        with:
+          context: ./web
+          target: runner
+          push: true
+          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+          provenance: true
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+      - name: Résumé
+        env:
+          REF: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+        run: |
+          echo "Image publiée : \`${REF}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-aws:
+    name: Push image to ECR (AWS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: publish-ghcr
+    # Désactivé tant que l'infrastructure AWS n'est pas créée :
+    # Settings → Secrets and variables → Actions → Variables → ENABLE_AWS_DEPLOY=true
+    if: vars.ENABLE_AWS_DEPLOY == 'true'
+    permissions:
+      contents: read
+      id-token: write   # OIDC AWS : aucune clé statique
+    environment:
+      name: production
+      # Le contexte `secrets` est interdit ici : URL fournie par une variable
+      url: ${{ vars.APP_URL }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Vérification de la configuration ECR / OIDC
+        env:
+          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+        run: |
+          fail=0
+          if ! echo "$ECR_REPOSITORY_URI" | grep -Eq '^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/[a-z0-9._/-]+$'; then
+            echo "::error title=ECR_REPOSITORY_URI::Variable absente ou invalide (sortie Terraform ecr_repository_url)."
+            fail=1
+          fi
+          if [ -z "$AWS_ROLE_ARN" ]; then
+            echo "::error title=AWS_ROLE_ARN::Secret absent (sortie Terraform github_oidc_role_arn)."
+            fail=1
+          fi
+          exit "$fail"
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-west-1' }}
+      - uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v4
+      - name: Build & push vers ECR (même tag immuable que GHCR)
+        uses: docker/build-push-action@v7
+        with:
+          context: ./web
+          target: runner
+          push: true
+          tags: ${{ vars.ECR_REPOSITORY_URI }}:${{ needs.publish-ghcr.outputs.tag }}
+          provenance: false
+          cache-from: type=gha,scope=web
+      - name: Étape suivante (manuelle)
+        env:
+          TAG: ${{ needs.publish-ghcr.outputs.tag }}
+        run: |
+          {
+            echo "Image ECR : \`${TAG}\`"
+            echo ""
+            echo "Déploiement ECS : terraform apply avec image_tag=${TAG} (action manuelle, hors CI)."
+          } >> "$GITHUB_STEP_SUMMARY"

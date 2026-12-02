@@ -1,0 +1,95 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Dependabot — mises à jour groupées (npm, Docker, GitHub Actions)
+# Les relecteurs sont désignés par .github/CODEOWNERS : l'option `reviewers`
+# de dependabot.yml a été retirée par GitHub (août 2025).
+# ─────────────────────────────────────────────────────────────────────────────
+version: 2
+
+updates:
+  # ── npm : application web ───────────────────────────────────────────────────
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: "Africa/Tunis"
+    open-pull-requests-limit: 5
+    labels: [dependencies, npm]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # Mineures/patch regroupées par écosystème ; les majeures restent isolées
+      nextjs-ecosystem:
+        patterns: ["next", "next-auth", "next-themes", "eslint-config-next", "@next/*"]
+        update-types: [minor, patch]
+      prisma:
+        patterns: ["prisma", "@prisma/*"]
+        update-types: [minor, patch]
+      react:
+        patterns: ["react", "react-dom", "@types/react*"]
+        update-types: [minor, patch]
+      testing:
+        patterns: ["jest", "ts-jest", "@types/jest", "@playwright/test", "@testing-library/*"]
+        update-types: [minor, patch]
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # ── npm : générateur de logs ────────────────────────────────────────────────
+  - package-ecosystem: npm
+    directory: /log-generator
+    schedule:
+      interval: monthly
+    labels: [dependencies, npm]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      log-generator:
+        patterns: ["*"]
+
+  # ── Docker : Dockerfiles + images de docker-compose.yml ─────────────────────
+  - package-ecosystem: docker
+    directories: ["/web", "/log-generator"]
+    schedule:
+      interval: monthly
+    labels: [dependencies, docker]
+    commit-message:
+      prefix: "chore(docker)"
+    groups:
+      base-images:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly
+    labels: [dependencies, docker]
+    commit-message:
+      prefix: "chore(docker)"
+    # n8n : jamais de montée automatique de version majeure (migrations de
+    # base irréversibles) — voir README « Version de n8n ».
+    ignore:
+      - dependency-name: "n8nio/n8n"
+        update-types: ["version-update:semver-major"]
+    groups:
+      compose-images:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # ── GitHub Actions ──────────────────────────────────────────────────────────
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: "Africa/Tunis"
+    open-pull-requests-limit: 3
+    labels: [dependencies, github-actions]
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      github-actions:
+        patterns: ["*"]

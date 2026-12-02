@@ -7,6 +7,8 @@ node_modules/
 web/.next/
 web/out/
 web/build/
+web/coverage/
+web/*.tsbuildinfo
 
 # Environnement
 .env
@@ -22,9 +24,67 @@ n8n/.n8n/
 
 # Docker
 docker-data/
+# Override de dev (publie PostgreSQL sur 127.0.0.1) — modèle : *.example
+docker-compose.override.yml
+
+# Tests E2E (Playwright)
+web/playwright-report/
+web/test-results/
+web/blob-report/
+web/playwright/.cache/
+
+# Sauvegardes locales (scripts/backup-*.ps1)
+backups/
+
+# Caddy : le Caddyfile est versionné (plus aucun secret : identifiant et hash
+# bcrypt viennent de N8N_PROXY_USER / N8N_PROXY_PASSWORD_HASH dans .env)
+
+# Certificats (jamais la clé privée ni le certificat généré)
+*.pem
+certs/
 
 # Divers
 .DS_Store
-*.pem
 .vscode/
 .idea/
+
+# Archives et binaires (outils locaux, pas du code du projet)
+*.rar
+*.zip
+*.exe
+mkcert.exe
+
+# ── Terraform ────────────────────────────────────────────────────────────────
+# Répertoires de travail des providers/modules (binaires + caches)
+.terraform/
+
+# États : CONTIENNENT DES SECRETS EN CLAIR (mots de passe RDS, secrets app).
+# Jamais commités, même partiellement.
+*.tfstate
+*.tfstate.*
+
+# Backend distant + variables d'environnement (noms de ressources, CIDRs…)
+# Utiliser les modèles *.example fournis à la place.
+backend.hcl
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+!*.tfvars.json.example
+
+# Fichiers de plan et de crash (peuvent contenir des valeurs sensibles)
+tfplan
+*.tfplan
+crash.log
+crash.*.log
+
+# Éventuels overrides locaux (jamais destinés au dépôt)
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# NOTE : .terraform.lock.hcl doit rester TRACKÉ (verrouillage des versions
+# des providers — voir hashicorp/terraform#31811). Ne pas l'ajouter ici.
+
+# Sauvegardes n8n (export:workflow) : peuvent contenir des secrets en clair
+n8n/workflows/backup-*/

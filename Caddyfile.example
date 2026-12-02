@@ -1,0 +1,43 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Caddy — reverse proxy HTTPS local
+#
+#   https://localhost[:CADDY_HTTPS_PORT]      → web:3000  (Next.js)
+#   https://n8n.localhost[:CADDY_HTTPS_PORT]  → n8n:5678  (basic auth Caddy + login propriétaire n8n)
+#
+# Certificats : générés par mkcert (scripts/setup-local-https.ps1) dans
+# ./certs, monté en lecture seule sur /certs. Un seul certificat couvre
+# localhost et n8n.localhost. Aucun secret dans ce fichier : l'identifiant et
+# le hash bcrypt viennent de l'environnement (N8N_PROXY_USER,
+# N8N_PROXY_PASSWORD_HASH), substitués par Caddy au chargement ({$VAR}).
+# ─────────────────────────────────────────────────────────────────────────────
+
+{
+	# Redirection HTTP→HTTPS explicite (bloc http:// ci-dessous) : celle de
+	# Caddy perdrait le port public (8080 → https://localhost/ = port 443).
+	auto_https disable_redirects
+}
+
+(common) {
+	tls /certs/localhost.pem /certs/localhost-key.pem
+	encode zstd gzip
+	header -Server
+}
+
+# Uniquement les hôtes connus (pas de redirection ouverte) ; conserve le port
+# HTTPS public (PUBLIC_HTTPS_PORT = CADDY_HTTPS_PORT, défaut 443).
+http://localhost, http://n8n.localhost {
+	redir https://{host}:{$PUBLIC_HTTPS_PORT:443}{uri} 308
+}
+
+localhost {
+	import common
+	reverse_proxy web:3000
+}
+
+n8n.localhost {
+	import common
+	basic_auth {
+		{$N8N_PROXY_USER} {$N8N_PROXY_PASSWORD_HASH}
+	}
+	reverse_proxy n8n:5678
+}

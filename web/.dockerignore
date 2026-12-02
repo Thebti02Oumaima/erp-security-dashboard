@@ -1,0 +1,31 @@
+# ── Dépendances & build ────────────────────────────────────────
+node_modules
+.next
+coverage
+*.tsbuildinfo
+npm-debug.log
+*.log
+
+# ── Git / CI ───────────────────────────────────────────────────
+.git
+.github
+.gitignore
+
+# ── Secrets : JAMAIS dans une image Docker ─────────────────────
+.env
+.env.*
+!.env.example
+
+# ── Certificats & clés privées ─────────────────────────────────
+certs
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ── Fichiers hors contexte de build ────────────────────────────
+docs
+Dockerfile
+.dockerignore
+jest.config.js
+README.md

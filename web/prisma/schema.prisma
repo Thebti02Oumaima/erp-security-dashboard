@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "linux-musl"]
 }
 
 datasource db {
@@ -7,55 +8,120 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ─────────────────────────────────────────────
+//  Auth & Users
+// ─────────────────────────────────────────────
+
 model Role {
-  id          String @id @default(uuid())
-  name        String @unique
-  permissions String
+  id          String   @id @default(uuid())
+  name        String   @unique  // "ADMIN" | "ANALYSTE"
+  permissions String[]
   users       User[]
 }
 
 model User {
-  id           String   @id @default(uuid())
-  name         String
-  email        String   @unique
-  passwordHash String
-  mfaEnabled   Boolean  @default(false)
-  role         Role     @relation(fields: [roleId], references: [id])
-  roleId       String
-  createdAt    DateTime @default(now())
-  auditTrail   AuditTrail[]
+  id                  String    @id @default(uuid())
+  name                String
+  email               String    @unique
+  passwordHash        String
+  mfaEnabled          Boolean   @default(false)
+  mfaSecret           String?
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  roleId              String
+  role                Role      @relation(fields: [roleId], references: [id])
+  createdAt           DateTime  @default(now())
+  lastLoginAt         DateTime?
+  auditTrail          AuditTrail[]
+  otpCodes            OtpCode[]
 }
 
-model Log {
+model OtpCode {
   id        String   @id @default(uuid())
-  type      String
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ─────────────────────────────────────────────
+//  Security Events
+// ─────────────────────────────────────────────
+
+model Log {
+  id        String        @id @default(uuid())
+  type      String        // LogType enum values
   sourceIp  String
   userRef   String?
-  status    String
-  timestamp DateTime @default(now())
+  status    String        // LogStatus enum values
+  severity  String        @default("info")  // Severity enum values
+  timestamp DateTime      @default(now())
   rawData   Json?
   score     AnomalyScore?
   alerts    Alert[]
+  aiAnalyses AIAnalysis[]
+
+  @@index([timestamp])
+  @@index([type])
+  @@index([severity])
+  @@index([userRef])
+  @@index([sourceIp])
 }
 
 model AnomalyScore {
-  id           String @id @default(uuid())
-  log          Log    @relation(fields: [logId], references: [id])
-  logId        String @unique
-  score        Int
-  modelVersion String
-  explanation  String?
+  id              String   @id @default(uuid())
+  log             Log      @relation(fields: [logId], references: [id], onDelete: Cascade)
+  logId           String   @unique
+  score           Int      // 0–100
+  modelVersion    String
+  explanation     String?
+  category        String?
+  recommendations String[]
+  createdAt       DateTime @default(now())
 }
 
 model Alert {
-  id         String    @id @default(uuid())
-  log        Log       @relation(fields: [logId], references: [id])
-  logId      String
-  severity   String
-  status     String    @default("nouvelle")
-  createdAt  DateTime  @default(now())
-  resolvedAt DateTime?
+  id          String    @id @default(uuid())
+  log         Log       @relation(fields: [logId], references: [id], onDelete: Cascade)
+  logId       String
+  severity    String
+  status      String    @default("nouvelle")
+  title       String
+  description String?
+  createdAt   DateTime  @default(now())
+  resolvedAt  DateTime?
+
+  @@index([status])
+  @@index([severity])
+  @@index([createdAt])
 }
+
+// ─────────────────────────────────────────────
+//  AI Analysis
+// ─────────────────────────────────────────────
+
+model AIAnalysis {
+  id               String   @id @default(uuid())
+  analyzedLogsIds  String[] // Array of Log IDs analyzed
+  logs             Log[]
+  globalRiskScore  Int      // 0–100
+  globalRiskLevel  String
+  summary          String
+  detectedPatterns Json     // DetectedPattern[]
+  recommendations  String[]
+  modelVersion     String
+  createdAt        DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────
+//  Audit
+// ─────────────────────────────────────────────
 
 model AuditTrail {
   id        String   @id @default(uuid())
@@ -63,5 +129,15 @@ model AuditTrail {
   userId    String
   action    String
   target    String
+  metadata  Json?
   timestamp DateTime @default(now())
+
+  @@index([userId])
+  @@index([timestamp])
+}
+model SystemSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
 }
