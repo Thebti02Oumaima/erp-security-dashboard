@@ -177,10 +177,10 @@ Depuis `web/` :
 
 | Commande | Contenu |
 |---|---|
-| `npm ci --legacy-peer-deps` | installation déterministe |
+| `npm ci` | installation déterministe |
 | `npx prisma generate` | client Prisma |
 | `npx tsc --noEmit` | types (code + tests) |
-| `npx next lint --max-warnings 0` | ESLint sur tout le projet, tests compris |
+| `npm run lint -- --max-warnings 0` | ESLint sur tout le projet, tests compris |
 | `npm test -- --ci --coverage` | Jest : tests unitaires + tests API (Prisma mocké), avec seuils de couverture |
 | `npm run build` | build de production (aucune base requise) |
 | `docker build ./web` | image de production |

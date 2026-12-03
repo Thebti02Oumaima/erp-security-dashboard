@@ -19,7 +19,7 @@ RUN apk add --no-cache openssl libc6-compat
 
 # Dépendances en premier (cache Docker : recompilé seulement si le lock change)
 COPY package.json package-lock.json* ./
-RUN npm ci --legacy-peer-deps
+RUN npm ci
 
 # Source + génération du client Prisma + build de production
 COPY . .
@@ -60,7 +60,7 @@ RUN addgroup -S -g 1001 app && adduser -S -u 1001 -G app app
 # génère le client query engine au bon moment.
 COPY package.json package-lock.json* ./
 COPY prisma ./prisma
-RUN npm ci --legacy-peer-deps --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev && npm cache clean --force
 
 # Artefacts de build uniquement — aucun source, aucun .env, aucun certificat
 COPY --from=builder /app/.next ./.next

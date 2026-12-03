@@ -44,12 +44,12 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
       - run: npx prisma generate
       - name: tsc --noEmit
         run: npx tsc --noEmit
       - name: ESLint (0 avertissement toléré)
-        run: npx next lint --max-warnings 0
+        run: npm run lint -- --max-warnings 0
 
   # ── 2. Tests unitaires + API (Prisma mocké) avec couverture ─────────────────
   unit-tests:
@@ -68,7 +68,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
       - run: npx prisma generate
       - name: Jest (seuils de couverture appliqués par jest.config.js)
         run: npm test -- --ci --coverage
@@ -110,7 +110,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
       - run: npx prisma generate
       - name: next build
         # Valeurs factices : le build ne doit JAMAIS se connecter à la base
@@ -239,7 +239,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
       - run: npx prisma generate
       - name: prisma migrate deploy (base vide)
         run: npx prisma migrate deploy
@@ -348,7 +348,7 @@ jobs:
           MAILPIT_URL: http://127.0.0.1:8025
           CI: 'true'
         run: |
-          npm ci --legacy-peer-deps
+          npm ci
           npx playwright install --with-deps chromium
           npx playwright test
       - name: Rapport Playwright
