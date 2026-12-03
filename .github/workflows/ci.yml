@@ -266,9 +266,12 @@ jobs:
           set -e
           code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
           test "$(code http://localhost:3000/api/health)" = 200
-          test "$(code http://localhost:3000/api/dashboard/stats)" = 401
+          # Sans session : le middleware NextAuth (withAuth) redirige vers /login
+          test "$(code http://localhost:3000/api/dashboard/stats)" = 307
           test "$(code -X POST -H 'content-type: application/json' -d '{}' http://localhost:3000/api/webhooks/alerts)" = 401
-          body='{"evenements":[{"type":"login_failed","sourceIp":"203.0.113.7","userRef":"ci","status":"failed","severity":"high","timestamp":"2026-01-01T12:00:00.000Z"}]}'
+          # Current UTC timestamp: the AI endpoint analyzes events from the last 24 hours
+          ts="$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
+          body='{"evenements":[{"type":"login_failed","sourceIp":"203.0.113.7","userRef":"ci","status":"failed","severity":"high","timestamp":"'"$ts"'"}]}'
           test "$(code -X POST -H 'content-type: application/json' -H "x-webhook-secret: $N8N_WEBHOOK_SECRET" -d "$body" http://localhost:3000/api/webhooks/alerts)" = 200
           test "$(code -X POST -H 'content-type: application/json' -H "x-internal-api-key: $AI_INTERNAL_API_KEY" -d '{}' http://localhost:3000/api/ai/analyze)" = 200
           test "$(code -X POST -H 'content-type: application/json' -H 'x-internal-api-key: wrong' -d '{}' http://localhost:3000/api/ai/analyze)" = 401
@@ -300,6 +303,9 @@ jobs:
           curl -fsSL -o /tmp/mkcert https://github.com/FiloSottile/mkcert/releases/download/v1.4.4/mkcert-v1.4.4-linux-amd64
           echo "6d31c65b03972c6dc4a14ab429f2928300518b26503f58723e532d1b0a3bbb52  /tmp/mkcert" | sha256sum -c -
           sudo install -m 0755 /tmp/mkcert /usr/local/bin/mkcert
+          # Create the user's NSS database before installing the mkcert CA for Chromium
+          mkdir -p "$HOME/.pki/nssdb"
+          [ -f "$HOME/.pki/nssdb/cert9.db" ] || certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password
           mkcert -install
           mkdir -p certs
           mkcert -cert-file certs/localhost.pem -key-file certs/localhost-key.pem localhost n8n.localhost 127.0.0.1 ::1
@@ -340,7 +346,7 @@ jobs:
       - name: Smoke test HTTPS
         env:
           N8N_SMOKE_USER: admin
-        run: ./scripts/smoke-test.sh
+        run: sh ./scripts/smoke-test.sh
       - name: Playwright
         working-directory: web
         env:
