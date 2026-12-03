@@ -61,7 +61,10 @@ check() {
   ok=1
   [ "$rc" -eq 0 ] && [ "$code" = "$expected" ] || ok=0
   if [ "$ok" -eq 1 ] && [ -n "${LOCATION_PREFIX:-}" ]; then
-    case "$location" in "$LOCATION_PREFIX"*) ;; *) ok=0; echo "    redirection vers '$location' (attendu $LOCATION_PREFIX…)";; esac
+    # https://hote:443/... et https://hote/... sont la meme URL (443 = port HTTPS
+    # par defaut) : on retire uniquement un ":443" explicite avant de comparer.
+    norm_location="$(printf '%s' "$location" | sed 's#^\(https://[^/:]*\):443/#\1/#')"
+    case "$norm_location" in "$LOCATION_PREFIX"*) ;; *) ok=0; echo "    redirection vers '$location' (attendu $LOCATION_PREFIX…)";; esac
   fi
   if [ "$ok" -eq 1 ] && [ -n "$must" ]; then grep -q "$must" "$body" || ok=0; fi
   if [ "$ok" -eq 1 ]; then mark=PASS; else mark=FAIL; failures=$((failures + 1)); fi

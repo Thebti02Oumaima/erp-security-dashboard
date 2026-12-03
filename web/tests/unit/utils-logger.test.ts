@@ -101,16 +101,53 @@ describe('handleApiError', () => {
 });
 
 describe('safeSecretEquals', () => {
+  // Secret machine à haute entropie, comme AI_INTERNAL_API_KEY / N8N_WEBHOOK_SECRET
+  const randomSecret = crypto.randomBytes(32).toString('hex');
+
+  afterEach(() => jest.restoreAllMocks());
+
   it.each([
     ['s3cret', 's3cret', true],
     ['s3cret', 's3creT', false],
-    ['s3cre', 's3cret', false],
+    ['s3cre', 's3cret', false],       // plus court
+    ['s3cret-extra', 's3cret', false], // plus long (préfixe identique)
+    [' s3cret', 's3cret', false],     // espace parasite
+    ['é', 'é', true],                  // UTF-8 multi-octets identiques
+    ['é', 'e', false],                 // même nombre de caractères, octets différents
     ['', 's3cret', false],
     [null, 's3cret', false],
     [undefined, 's3cret', false],
     ['x', '', false],       // secret attendu vide : toujours refusé (fail-closed)
     ['x', undefined, false],
+    ['x', null, false],
+    ['', '', false],        // vide des deux côtés : jamais accepté
   ])('%j vs %j → %s', (received, expected, result) => {
-    expect(safeSecretEquals(received as string | null | undefined, expected as string | undefined)).toBe(result);
+    expect(safeSecretEquals(received as string | null | undefined, expected as string | null | undefined)).toBe(result);
+  });
+
+  it('accepte un secret aléatoire valide et refuse une variante de même longueur', () => {
+    const lastChar = randomSecret.at(-1) === '0' ? '1' : '0';
+    expect(safeSecretEquals(randomSecret, randomSecret)).toBe(true);
+    expect(safeSecretEquals(randomSecret.slice(0, -1) + lastChar, randomSecret)).toBe(false);
+  });
+
+  it('refuse une valeur non textuelle sans lever d\'exception', () => {
+    expect(safeSecretEquals(12345 as unknown as string, '12345')).toBe(false);
+    expect(safeSecretEquals({} as unknown as string, randomSecret)).toBe(false);
+  });
+
+  it('longueurs différentes : refus sans exception, avec une comparaison en temps constant', () => {
+    const spy = jest.spyOn(crypto, 'timingSafeEqual');
+    expect(() => safeSecretEquals('a', randomSecret)).not.toThrow();
+    expect(safeSecretEquals(randomSecret + 'x', randomSecret)).toBe(false);
+    expect(spy).toHaveBeenCalled();
+  });
+
+  it('compare en temps constant sans calculer d\'empreinte (aucun hachage rapide)', () => {
+    const compare = jest.spyOn(crypto, 'timingSafeEqual');
+    const hash = jest.spyOn(crypto, 'createHash');
+    expect(safeSecretEquals(randomSecret, randomSecret)).toBe(true);
+    expect(compare).toHaveBeenCalledTimes(1);
+    expect(hash).not.toHaveBeenCalled();
   });
 });
