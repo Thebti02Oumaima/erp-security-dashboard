@@ -356,6 +356,13 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+          # page.request runs in Node, not Chromium/NSS: make Node trust the mkcert CA
+          caroot="$(mkcert -CAROOT)"
+          if [ ! -s "$caroot/rootCA.pem" ]; then
+            echo "::error::mkcert root CA missing or empty: $caroot/rootCA.pem"
+            exit 1
+          fi
+          export NODE_EXTRA_CA_CERTS="$caroot/rootCA.pem"
           npx playwright test
       - name: Rapport Playwright
         if: always()
