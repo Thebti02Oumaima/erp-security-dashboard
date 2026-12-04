@@ -11,7 +11,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── Étape 1 : builder (deps + client Prisma + build Next.js) ────────────────
-FROM node:22.23.5-alpine3.24 AS builder
+FROM node:26.14.0-alpine3.24 AS builder
 WORKDIR /app
 
 # openssl : nécessaire à Prisma / bcrypt, libc6-compat : compatibilité musl
@@ -42,7 +42,7 @@ USER node
 CMD ["npx", "prisma", "migrate", "deploy"]
 
 # ── Étape 3 : runner (minimal, non-root, deps de production seulement) ──────
-FROM node:22.23.5-alpine3.24 AS runner
+FROM node:26.14.0-alpine3.24 AS runner
 WORKDIR /app
 
 RUN apk add --no-cache openssl libc6-compat
