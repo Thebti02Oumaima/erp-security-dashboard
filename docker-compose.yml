@@ -17,7 +17,7 @@ services:
   postgres:
     # Même lignée Debian que l'ancien tag « postgres:16 » (pas d'Alpine/musl :
     # un changement de libc sur un volume existant peut invalider les index texte)
-    image: postgres:16.15
+    image: postgres:19.0
     container_name: erp_security_postgres
     restart: unless-stopped
     environment:
