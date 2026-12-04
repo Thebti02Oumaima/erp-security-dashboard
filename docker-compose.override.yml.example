@@ -1,0 +1,15 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# DÉVELOPPEMENT LOCAL UNIQUEMENT — copier en docker-compose.override.yml
+#   Copy-Item docker-compose.override.yml.example docker-compose.override.yml
+#
+# Docker Compose charge automatiquement docker-compose.override.yml : ce
+# fichier n'est donc PAS versionné (.gitignore), pour que la configuration
+# par défaut du dépôt reste sécurisée (PostgreSQL non publié).
+#
+# Publie PostgreSQL sur la boucle locale UNIQUEMENT (127.0.0.1, jamais
+# 0.0.0.0) pour la CLI Prisma de l'hôte : npm run db:migrate, db:studio…
+# ─────────────────────────────────────────────────────────────────────────────
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"

@@ -1,0 +1,237 @@
+/* ── Google Fonts ────────────────────────────────── */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── CSS Custom Properties (Light Design System Tokens) ──────── */
+@layer base {
+  :root {
+    --bg-primary:   #f8fafc;
+    --bg-secondary: #ffffff;
+    --bg-card:      #ffffff;
+    --bg-hover:     #f1f5f9;
+    --border:       #e2e8f0;
+    --border-muted: #f1f5f9;
+
+    --text-primary:   #0f172a;
+    --text-secondary: #475569;
+    --text-muted:     #64748b;
+
+    --accent-blue:   #2563eb;
+    --accent-purple: #7c3aed;
+    --accent-green:  #16a34a;
+    --accent-red:    #dc2626;
+    --accent-orange: #ea580c;
+    --accent-yellow: #d97706;
+
+    --sidebar-width: 256px;
+    --navbar-height: 64px;
+
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+
+    --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
+    --shadow-glow: 0 4px 20px -2px rgba(37, 99, 235, 0.08);
+  }
+}
+
+/* ── Reset & Base ────────────────────────────────── */
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html {
+    @apply scroll-smooth;
+    font-size: 16px;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900 font-sans antialiased;
+    line-height: 1.6;
+  }
+
+  /* Scrollbar personnalisée claire */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: #f8fafc; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+  /* Focus visible accessible */
+  *:focus-visible {
+    @apply outline-none ring-2 ring-blue-500/50 ring-offset-2 ring-offset-slate-50;
+  }
+}
+
+/* ── Component Classes ───────────────────────────── */
+@layer components {
+
+  /* ── Cards ─── */
+  .card {
+    @apply bg-white border border-slate-200/80 rounded-xl shadow-sm;
+  }
+
+  .card-hover {
+    @apply card transition-all duration-200 hover:border-slate-300 hover:shadow-md;
+  }
+
+  .card-glow {
+    @apply card;
+    box-shadow: var(--shadow-card), var(--shadow-glow);
+  }
+
+  /* ── Buttons ─── */
+  .btn {
+    @apply inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium
+           transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-primary {
+    @apply btn bg-blue-600 hover:bg-blue-700 text-white shadow-sm font-semibold;
+  }
+
+  .btn-secondary {
+    @apply btn bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-sm;
+  }
+
+  .btn-danger {
+    @apply btn bg-red-50 hover:bg-red-100 text-red-600 border border-red-200;
+  }
+
+  .btn-ghost {
+    @apply btn hover:bg-slate-100 text-slate-600 hover:text-slate-900;
+  }
+
+  .btn-icon {
+    @apply p-2 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800
+           transition-colors duration-150;
+  }
+
+  /* ── Inputs ─── */
+  .input {
+    @apply w-full bg-white border border-slate-200 rounded-lg px-3 py-2
+           text-sm text-slate-900 placeholder-slate-400
+           focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30
+           transition-colors duration-150;
+  }
+
+  .select {
+    @apply input appearance-none cursor-pointer;
+  }
+
+  /* ── Badges ─── */
+  .badge {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium;
+  }
+
+  /* ── Tables ─── */
+  .table-container {
+    @apply w-full overflow-x-auto;
+  }
+
+  .table {
+    @apply w-full text-sm;
+  }
+
+  .table th {
+    @apply px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider
+           border-b border-slate-200 bg-slate-50;
+  }
+
+  .table td {
+    @apply px-4 py-3 text-slate-800 border-b border-slate-100;
+  }
+
+  .table tr:hover td {
+    @apply bg-slate-50/80;
+  }
+
+  /* ── Stat cards ─── */
+  .stat-card {
+    @apply card p-5 flex flex-col gap-3 transition-all duration-200
+           hover:border-slate-300 hover:shadow-md cursor-default;
+  }
+
+  /* ── Sidebar nav items ─── */
+  .nav-item {
+    @apply flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium
+           text-slate-600 hover:text-slate-900 hover:bg-slate-100
+           transition-all duration-150 cursor-pointer;
+  }
+
+  .nav-item.active {
+    @apply bg-blue-50 text-blue-600 font-semibold hover:bg-blue-100/80;
+  }
+
+  /* ── Risk score ring ─── */
+  .risk-ring {
+    @apply relative inline-flex items-center justify-center;
+  }
+
+  /* ── Animations ─── */
+  .animate-pulse-dot {
+    @apply relative;
+  }
+
+  .animate-pulse-dot::before {
+    content: '';
+    @apply absolute inset-0 rounded-full animate-ping opacity-50;
+  }
+
+  /* ── Skeleton loader ─── */
+  .skeleton {
+    @apply animate-pulse bg-slate-200/80 rounded;
+  }
+
+  /* ── Code ─── */
+  .code {
+    @apply font-mono text-xs bg-slate-100 px-2 py-1 rounded text-slate-800 border border-slate-200;
+  }
+}
+
+/* ── Utility Classes ─────────────────────────────── */
+@layer utilities {
+  .text-gradient {
+    @apply bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent;
+  }
+
+  .border-gradient {
+    border-image: linear-gradient(to right, #2563eb, #7c3aed) 1;
+  }
+
+  .glass {
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
+}
+
+/* ── Custom Recharts Styles ──────────────────────── */
+.recharts-cartesian-grid-horizontal line,
+.recharts-cartesian-grid-vertical line {
+  stroke: #e2e8f0;
+}
+
+.recharts-tooltip-wrapper .recharts-default-tooltip {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 10px !important;
+  padding: 12px !important;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1) !important;
+}
+
+.recharts-legend-item-text {
+  color: #475569 !important;
+  font-size: 12px !important;
+}

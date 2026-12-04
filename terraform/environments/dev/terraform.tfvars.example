@@ -1,0 +1,57 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Copier vers terraform.tfvars (gitignoré) puis adapter :
+#   cp terraform.tfvars.example terraform.tfvars
+#
+# AUCUN secret ici : les mots de passe sont générés par Terraform et stockés
+# dans AWS Secrets Manager. Ce fichier ne contient que des paramètres.
+# ─────────────────────────────────────────────────────────────────────────────
+
+aws_region = "eu-west-1"
+
+github_organization = "Thebti02Oumaima"
+github_repository   = "erp-security-dashboard"
+
+# URL publique de l'application (doit correspondre au domaine réel en prod)
+public_url = "http://localhost:3000"
+
+# ── HTTPS / ACM ──────────────────────────────────────────────────────────────
+# Soit un ARN ACM existant (ne jamais en inventer un)…
+# certificate_arn = "arn:aws:acm:eu-west-1:123456789012:certificate/xxxxxxxx"
+# … soit laisser certificate_arn null et faire créer+valider le certificat par
+# le module ACM (domain_name + hosted zone Route 53) :
+# domain_name         = "erp.example.com"
+# route53_zone_id     = "Z0123456789ABC"   # requis avec domain_name
+# require_https       = true               # obligatoire en production
+
+# Alertes de sécurité (chaque abonnement SNS doit être confirmé par e-mail)
+notification_emails = []
+
+# CIDRs autorisés à atteindre l'ALB — OBLIGATOIRE, aucune valeur par défaut.
+# 0.0.0.0/0 et ::/0 sont REFUSÉS par la validation Terraform.
+# Renseigner uniquement des plages IP explicitement approuvées :
+admin_cidrs = ["203.0.113.10/32"] # ← remplacer par les IP admin approuvées
+
+# ── OIDC GitHub ──────────────────────────────────────────────────────────────
+# Environnement GitHub exigé pour assumer le rôle de déploiement (doit
+# correspondre à `environment:` dans cd.yml). Les PR forkées et les branches
+# ne peuvent pas assumer le rôle.
+github_environment = "production"
+# github_workflow_ref a une VALEUR PAR DÉFAUT qui restreint déjà le rôle au
+# seul workflow cd.yml sur main (fail-closed). À redéfinir ici uniquement si
+# l'organisation, le dépôt ou la branche de déploiement change :
+# github_workflow_ref = "ORG/REPO/.github/workflows/cd.yml@refs/heads/main"
+
+# ── Image ECR ────────────────────────────────────────────────────────────────
+# Tag IMMUABLE identique à celui poussé par GitHub Actions (sha-<commit SHA1>).
+# Aucun défaut : doit correspondre exactement à l'image déployée —
+# sha-<SHA du commit> que le pipeline vient de builder/pousser.
+# image_tag = "sha-0123456789abcdef0123456789abcdef01234567"
+
+# Conteneurs optionnels
+enable_waf           = true
+enable_n8n           = false
+enable_log_generator = true
+
+# Dimensionnement
+db_instance_class = "db.t4g.micro"
+app_desired_count = 1

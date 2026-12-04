@@ -1,42 +1,108 @@
-version: "3.9"
+# ─────────────────────────────────────────────────────────────────────────────
+# Sécu-ERP Dashboard — stack locale
+#
+#   docker compose up -d --build                 → stack complète
+#   docker compose --profile test up -d --build  → + Mailpit (SMTP de test)
+#
+# Toutes les images sont épinglées à une version exacte (jamais « latest »),
+# vérifiées sur Docker Hub (voir README, section « Versions des images »).
+# Seul Caddy publie des ports sur l'hôte (80/443). PostgreSQL reste interne ;
+# docker-compose.override.yml (dev uniquement, non versionné) le publie sur
+# 127.0.0.1:5432 pour la CLI Prisma.
+# ─────────────────────────────────────────────────────────────────────────────
+# NB : pas de clé `name:` — le nom de projet reste celui du dossier, comme
+# avant, pour réutiliser les volumes existants (pgdata, n8n_data…).
 
 services:
   postgres:
-    image: postgres:16
+    # Même lignée Debian que l'ancien tag « postgres:16 » (pas d'Alpine/musl :
+    # un changement de libc sur un volume existant peut invalider les index texte)
+    image: postgres:16.15
     container_name: erp_security_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-erp_security}
-      POSTGRES_USER: ${POSTGRES_USER:-admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
-    ports:
-      - "5432:5432"
+      POSTGRES_DB: "${POSTGRES_DB:?erreur - POSTGRES_DB non defini}"
+      POSTGRES_USER: "${POSTGRES_USER:?erreur - POSTGRES_USER non defini}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?erreur - POSTGRES_PASSWORD non defini}"
+      N8N_DB_NAME: "${N8N_DB_NAME:-n8n_db}"
+    expose:
+      - "5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Crée n8n_db au PREMIER démarrage uniquement (volume vide)
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-admin}"]
+      # $$ : variable évaluée DANS le conteneur, pas par Compose
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
+      start_period: 10s
+
+  # One-shot : applique les migrations Prisma puis s'arrête (code 0).
+  # web et log-generator attendent sa réussite.
+  # Seed : docker compose run --rm migrate npm run db:seed
+  migrate:
+    build:
+      context: ./web
+      target: migrator
+    container_name: erp_security_migrate
+    restart: "no"
+    environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      # Utilisés uniquement par le seed (npm run db:seed)
+      ADMIN_EMAIL: "${ADMIN_EMAIL:-}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+      ANALYST_EMAIL: "${ANALYST_EMAIL:-}"
+      ANALYST_PASSWORD: "${ANALYST_PASSWORD:-}"
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   n8n:
-    image: n8nio/n8n:latest
+    # Version EXACTE ayant créé/migré n8n_db (2.30.5) : n8n ne supporte pas
+    # le retour à une version antérieure sur une base déjà migrée.
+    # Même valeur que terraform/modules/ecs/variables.tf (n8n_image).
+    image: n8nio/n8n:2.30.5
     container_name: erp_security_n8n
     restart: unless-stopped
-    ports:
-      - "5678:5678"
     environment:
-      - N8N_BASIC_AUTH_ACTIVE=true
-      - N8N_BASIC_AUTH_USER=${N8N_USER:-admin}
-      - N8N_BASIC_AUTH_PASSWORD=${N8N_PASSWORD:-changeme}
-      - DB_TYPE=postgresdb
-      - DB_POSTGRESDB_HOST=postgres
-      - DB_POSTGRESDB_DATABASE=${POSTGRES_DB:-erp_security}
-      - DB_POSTGRESDB_USER=${POSTGRES_USER:-admin}
-      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD:-changeme}
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: "5432"
+      DB_POSTGRESDB_DATABASE: "${N8N_DB_NAME:-n8n_db}"
+      DB_POSTGRESDB_USER: "${POSTGRES_USER:?erreur - POSTGRES_USER non defini}"
+      DB_POSTGRESDB_PASSWORD: "${POSTGRES_PASSWORD:?erreur - POSTGRES_PASSWORD non defini}"
+      # Publié derrière Caddy en HTTPS sur https://n8n.localhost
+      N8N_HOST: n8n.localhost
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: https
+      # URL publiques : port HTTPS de l'hôte (CADDY_HTTPS_PORT, défaut 443)
+      N8N_EDITOR_BASE_URL: "https://n8n.localhost:${CADDY_HTTPS_PORT:-443}/"
+      # N8N_WEBHOOK_URL : successeur de WEBHOOK_URL (déprécié en n8n 2.x)
+      N8N_WEBHOOK_URL: "https://n8n.localhost:${CADDY_HTTPS_PORT:-443}/"
+      N8N_PROXY_HOPS: "1"
+      GENERIC_TIMEZONE: "${TZ:-Africa/Tunis}"
+      TZ: "${TZ:-Africa/Tunis}"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      # Secret partagé pour appeler /api/webhooks/* de l'application
+      N8N_WEBHOOK_SECRET: "${N8N_WEBHOOK_SECRET:?erreur - N8N_WEBHOOK_SECRET non defini}"
+      # NB : N8N_ENCRYPTION_KEY n'est volontairement PAS défini ici : la clé
+      # existante est stockée dans le volume n8n_data (/home/node/.n8n/config).
+      # En définir une autre rendrait les credentials enregistrés illisibles.
+    expose:
+      - "5678"
     volumes:
       - n8n_data:/home/node/.n8n
       - ./n8n/workflows:/home/node/workflows
+    healthcheck:
+      # node est garanti dans l'image n8n (pas forcément wget/curl)
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
     depends_on:
       postgres:
         condition: service_healthy
@@ -46,25 +112,107 @@ services:
     container_name: erp_security_log_generator
     restart: unless-stopped
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-erp_security}
-      - INTERVAL_MS=3000
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      INTERVAL_MS: "${LOG_INTERVAL_MS:-3000}"
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        # La table "Log" doit exister avant la première insertion
+        condition: service_completed_successfully
 
   web:
-    build: ./web
+    build:
+      context: ./web
+      target: runner
     container_name: erp_security_web
     restart: unless-stopped
-    ports:
-      - "3000:3000"
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-erp_security}
-      - NODE_ENV=production
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      NODE_ENV: production
+      # URL publique derrière Caddy (lue à l'exécution : cookies __Secure-, CSRF)
+      NEXTAUTH_URL: "${NEXTAUTH_URL:-https://localhost}"
+      NEXTAUTH_SECRET: "${NEXTAUTH_SECRET:?erreur - NEXTAUTH_SECRET non defini}"
+      N8N_WEBHOOK_SECRET: "${N8N_WEBHOOK_SECRET:?erreur - N8N_WEBHOOK_SECRET non defini}"
+      LOG_INTEGRITY_SECRET: "${LOG_INTEGRITY_SECRET:?erreur - LOG_INTEGRITY_SECRET non defini}"
+      AI_INTERNAL_API_KEY: "${AI_INTERNAL_API_KEY:-}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASS: "${SMTP_PASS:-}"
+      SMTP_FROM: "${SMTP_FROM:-}"
+      OTP_REDIRECT_EMAIL: "${OTP_REDIRECT_EMAIL:-}"
+      AI_MODE: "${AI_MODE:-mock}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OLLAMA_URL: "${OLLAMA_URL:-}"
+      RATE_LIMIT_MAX: "${RATE_LIMIT_MAX:-60}"
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    container_name: erp_security_caddy
+    restart: unless-stopped
+    # Ports de l'HÔTE configurables (ex. 8443/8080 si 80/443 sont déjà pris) ;
+    # Caddy écoute toujours sur 443/80 DANS le conteneur.
+    ports:
+      - "${CADDY_HTTPS_PORT:-443}:443"
+      - "${CADDY_HTTP_PORT:-80}:80"
+    environment:
+      # Port HTTPS public, utilisé par la redirection HTTP→HTTPS du Caddyfile
+      PUBLIC_HTTPS_PORT: "${CADDY_HTTPS_PORT:-443}"
+      # Basic auth devant n8n (hash bcrypt : voir README « Authentification n8n »)
+      N8N_PROXY_USER: "${N8N_PROXY_USER:?erreur - N8N_PROXY_USER non defini}"
+      N8N_PROXY_PASSWORD_HASH: "${N8N_PROXY_PASSWORD_HASH:?erreur - N8N_PROXY_PASSWORD_HASH non defini}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificats mkcert (scripts/setup-local-https.ps1), jamais versionnés
+      - ./certs:/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    healthcheck:
+      # API d'administration de Caddy (écoute uniquement dans le conteneur)
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      web:
+        condition: service_healthy
+      n8n:
+        condition: service_healthy
+
+  # ── Profil « test » : SMTP de capture pour les codes OTP (E2E Playwright) ──
+  # Lancer avec SMTP_HOST=mailpit SMTP_PORT=1025 (voir scripts/e2e.ps1).
+  # L'API/UI Mailpit n'est publiée que sur 127.0.0.1.
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    container_name: erp_security_mailpit
+    profiles: ["test"]
+    restart: unless-stopped
+    environment:
+      # Accepte toute (ou aucune) authentification : SMTP de TEST uniquement
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      MP_MAX_MESSAGES: "500"
+    expose:
+      - "1025"
+    ports:
+      - "127.0.0.1:8025:8025"
 
 volumes:
   pgdata:
   n8n_data:
+  caddy_data:
+  caddy_config:
