@@ -1,4 +1,4 @@
-FROM node:22.23.5-alpine3.24
+FROM node:26.14.0-alpine3.24
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
