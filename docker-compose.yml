@@ -63,7 +63,7 @@ services:
     # Version EXACTE ayant créé/migré n8n_db (2.30.5) : n8n ne supporte pas
     # le retour à une version antérieure sur une base déjà migrée.
     # Même valeur que terraform/modules/ecs/variables.tf (n8n_image).
-    image: n8nio/n8n:2.30.5
+    image: n8nio/n8n:2.50.5
     container_name: erp_security_n8n
     restart: unless-stopped
     environment:
@@ -197,7 +197,7 @@ services:
   # Lancer avec SMTP_HOST=mailpit SMTP_PORT=1025 (voir scripts/e2e.ps1).
   # L'API/UI Mailpit n'est publiée que sur 127.0.0.1.
   mailpit:
-    image: axllent/mailpit:v1.34.0
+    image: axllent/mailpit:v1.34.1
     container_name: erp_security_mailpit
     profiles: ["test"]
     restart: unless-stopped
