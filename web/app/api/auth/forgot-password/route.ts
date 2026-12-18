@@ -35,12 +35,18 @@ export async function POST(req: NextRequest) {
   });
 
   if (user) {
-    try {
-      const code = await createOtpForUser(user.id);
-      await sendPasswordResetEmail(user.email, code);
-    } catch (err) {
-      console.error('[FORGOT PASSWORD] Erreur lors de l\'envoi :', err);
-    }
+    // Envoi NON attendu : la durée de réponse ne dépend pas de l'existence du
+    // compte ni de la latence SMTP (sinon énumération par le temps de réponse,
+    // très marquée avec un vrai relais comme Gmail).
+    void (async () => {
+      try {
+        const code = await createOtpForUser(user.id);
+        await sendPasswordResetEmail(user.email, code);
+      } catch (err) {
+        // Message d'erreur seul : jamais le code ni l'enveloppe du mail.
+        console.error('[FORGOT PASSWORD] Échec de l\'envoi :', err instanceof Error ? err.message : 'erreur inconnue');
+      }
+    })();
   }
 
   // Toujours renvoyer un message générique (anti-énumération de comptes)

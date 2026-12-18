@@ -1,0 +1,8 @@
+s3:PutObject	arn:aws:s3:::erp-poc-backups-<ACCOUNT_ID>/postgres/x.sql.gz	allowed
+s3:PutObject	arn:aws:s3:::erp-poc-backups-<ACCOUNT_ID>/deploy/evil.sh	implicitDeny
+s3:DeleteObject	arn:aws:s3:::erp-poc-backups-<ACCOUNT_ID>/postgres/x.sql.gz	implicitDeny
+s3:PutBucketPolicy	arn:aws:s3:::erp-poc-backups-<ACCOUNT_ID>	implicitDeny
+secretsmanager:GetSecretValue	arn:aws:secretsmanager:us-east-1:<ACCOUNT_ID>:secret:erp-poc/app-AbCdEf	allowed
+secretsmanager:GetSecretValue	arn:aws:secretsmanager:us-east-1:<ACCOUNT_ID>:secret:other-app-AbCdEf	implicitDeny
+ec2:TerminateInstances	arn:aws:ec2:us-east-1:<ACCOUNT_ID>:instance/<INSTANCE_ID>	implicitDeny
+iam:CreateUser	arn:aws:iam::<ACCOUNT_ID>:user/attacker	implicitDeny

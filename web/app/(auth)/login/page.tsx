@@ -45,7 +45,9 @@ export default function LoginPage() {
       }
 
       // Étape 1 réussie → rediriger vers la saisie du code OTP
-      window.location.href = `/verify-otp?email=${encodeURIComponent(email.trim().toLowerCase())}`;
+      // On n'affiche que la destination MASQUÉE renvoyée par le serveur
+      // (ex. t***a@gmail.com), jamais une adresse complète.
+      window.location.href = `/verify-otp?dest=${encodeURIComponent(data.destination ?? '')}`;
     } catch {
       setError('Une erreur réseau est survenue. Vérifiez votre connexion.');
     } finally {

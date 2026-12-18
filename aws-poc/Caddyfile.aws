@@ -1,0 +1,15 @@
+# Sécu-ERP — PoC AWS : Caddy derrière l'ALB (TLS terminé par l'ALB / ACM).
+# Le port 80 de l'instance n'accepte que le Security Group de l'ALB.
+{
+	auto_https off
+	servers {
+		# En-têtes X-Forwarded-* de l'ALB (adresses privées du VPC) acceptés
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	encode zstd gzip
+	header -Server
+	reverse_proxy web:3000
+}

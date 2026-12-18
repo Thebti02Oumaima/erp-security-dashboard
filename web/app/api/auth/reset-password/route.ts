@@ -14,6 +14,18 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { validateOtpCode } from '@/lib/otp';
 
+// Réponse unique pour TOUT échec (compte inconnu, aucun code, code expiré,
+// utilisé, faux ou trop de tentatives) : aucune énumération de comptes.
+const ECHEC_GENERIQUE = 'Code invalide ou expiré. Effectuez une nouvelle demande de réinitialisation.';
+
+// Hash bidon : un compte inconnu coûte une comparaison bcrypt comme un vrai
+// code (coût 10, identique à lib/otp.ts) → pas d'énumération par le temps.
+let dummyCodeHash: Promise<string> | null = null;
+function getDummyCodeHash(): Promise<string> {
+  dummyCodeHash ??= bcrypt.hash('000000', 10);
+  return dummyCodeHash;
+}
+
 export async function POST(req: NextRequest) {
   let body: unknown;
   try {
@@ -44,23 +56,16 @@ export async function POST(req: NextRequest) {
   });
 
   if (!user) {
-    return NextResponse.json({ error: 'Utilisateur introuvable ou code expiré.' }, { status: 400 });
+    await bcrypt.compare(sanitizedCode, await getDummyCodeHash());
+    return NextResponse.json({ error: ECHEC_GENERIQUE }, { status: 400 });
   }
 
   // Valider le code OTP
   const result = await validateOtpCode(user.id, sanitizedCode);
 
   if (!result.ok) {
-    const errorMessages: Record<string, string> = {
-      not_found: 'Aucun code de réinitialisation actif. Effectuez une nouvelle demande.',
-      expired:   'Le code a expiré. Demandez un nouveau code.',
-      used:      'Ce code a déjà été utilisé.',
-      max_attempts: 'Trop de tentatives échouées. Demandez un nouveau code.',
-      invalid:   'Code incorrect.',
-    };
-
     return NextResponse.json(
-      { error: errorMessages[result.reason] ?? 'Code invalide.' },
+      { error: ECHEC_GENERIQUE },
       { status: 400 },
     );
   }

@@ -1,0 +1,29 @@
+{
+  "_comment": "Politique CIBLE du rôle EC2 'erp-poc-ec2' (iam:CreateRole refusé dans Learner Lab : en PoC on utilise LabInstanceProfile, compensé par les politiques de ressource S3/KMS). Aucun joker sur les actions ; '*' uniquement là où l'API ne supporte pas d'ARN.",
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Sid": "BackupWriteOnlyPrefix", "Effect": "Allow",
+     "Action": ["s3:PutObject"],
+     "Resource": "arn:aws:s3:::BUCKET/postgres/*"},
+    {"Sid": "RestoreReadPrefix", "Effect": "Allow",
+     "Action": ["s3:GetObject"],
+     "Resource": "arn:aws:s3:::BUCKET/postgres/*"},
+    {"Sid": "ListBackupPrefix", "Effect": "Allow",
+     "Action": ["s3:ListBucket"],
+     "Resource": "arn:aws:s3:::BUCKET",
+     "Condition": {"StringLike": {"s3:prefix": ["postgres/*"]}}},
+    {"Sid": "UseCmkViaS3AndSecrets", "Effect": "Allow",
+     "Action": ["kms:GenerateDataKey", "kms:Decrypt"],
+     "Resource": "KMS_KEY_ARN",
+     "Condition": {"StringEquals": {"kms:ViaService": ["s3.us-east-1.amazonaws.com", "secretsmanager.us-east-1.amazonaws.com"]}}},
+    {"Sid": "ReadAppSecret", "Effect": "Allow",
+     "Action": ["secretsmanager:GetSecretValue"],
+     "Resource": "arn:aws:secretsmanager:us-east-1:ACCOUNT_ID:secret:erp-poc/app-*"},
+    {"Sid": "ShipContainerLogs", "Effect": "Allow",
+     "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+     "Resource": "arn:aws:logs:us-east-1:ACCOUNT_ID:log-group:/erp-poc/app:*"},
+    {"Sid": "SsmSessionManagerCore", "Effect": "Allow",
+     "Action": ["ssm:UpdateInstanceInformation", "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel", "ec2messages:GetMessages", "ec2messages:AcknowledgeMessage", "ec2messages:SendReply"],
+     "Resource": "*"}
+  ]
+}

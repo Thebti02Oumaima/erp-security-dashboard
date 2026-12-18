@@ -29,6 +29,7 @@ const mailReset = sendPasswordResetEmail as jest.Mock;
 const PASSWORD = 'Correct-Pass1';
 const PASSWORD_HASH = bcrypt.hashSync(PASSWORD, 4); // coût faible : tests rapides
 const PENDING = 'secu_erp_pending_otp';
+const GENERIC_RESET_ERROR = 'Code invalide ou expiré. Effectuez une nouvelle demande de réinitialisation.';
 
 function user(overrides: Record<string, unknown> = {}) {
   return {
@@ -66,7 +67,7 @@ describe('POST /api/auth/request-otp', () => {
     const res = await requestOtp(makeRequest('/api/auth/request-otp', { body: { email: ' Alice@Test.local ', password: PASSWORD } }));
 
     expect(res.status).toBe(200);
-    expect(await readJson(res)).toEqual({ ok: true, email: 'alice@test.local' });
+    expect(await readJson(res)).toEqual({ ok: true, email: 'alice@test.local', destination: 'a***e@test.local' });
     expect(db.user.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { email: 'alice@test.local' } }));
     expect(mailOtp).toHaveBeenCalledWith('alice@test.local', expect.stringMatching(/^\d{6}$/));
 
@@ -265,16 +266,34 @@ describe('POST /api/auth/verify-otp', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 describe('POST /api/auth/forgot-password', () => {
   const forgot = (body: unknown) => forgotPassword(makeRequest('/api/auth/forgot-password', { body }));
+  // L'envoi n'est pas attendu par la route (anti-énumération par le temps) :
+  // on attend qu'il se termine avant de vérifier.
+  const waitForMail = async () => {
+    for (let i = 0; i < 100 && mailReset.mock.calls.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 20));
+  };
 
   it('email connu : code envoyé ; réponse identique pour un email inconnu', async () => {
     db.user.findUnique.mockResolvedValueOnce(user());
     const known = await readJson(await forgot({ email: 'ALICE@test.local' }));
+    await waitForMail();
     expect(mailReset).toHaveBeenCalledWith('alice@test.local', expect.stringMatching(/^\d{6}$/));
 
     db.user.findUnique.mockResolvedValueOnce(null);
     const unknown = await readJson(await forgot({ email: 'alice@test.local' }));
+    await new Promise((r) => setTimeout(r, 100));
     expect(unknown).toEqual(known);
     expect(mailReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('la réponse n\'attend pas l\'envoi SMTP (durée indépendante de l\'existence du compte)', async () => {
+    db.user.findUnique.mockResolvedValue(user());
+    let release: () => void = () => {};
+    mailReset.mockImplementation(() => new Promise<void>((r) => { release = r; }));
+    const res = await forgot({ email: 'alice@test.local' });
+    expect(res.status).toBe(200); // répondu alors que l'envoi est toujours en cours
+    await waitForMail();
+    release();
   });
 
   it('SMTP en échec : réponse générique quand même, aucun code dans les logs', async () => {
@@ -282,6 +301,8 @@ describe('POST /api/auth/forgot-password', () => {
     let sent = '';
     mailReset.mockImplementation(async (_t: string, c: string) => { sent = c; throw new Error('smtp'); });
     expect((await forgot({ email: 'alice@test.local' })).status).toBe(200);
+    await waitForMail();
+    expect(sent).toMatch(/^\d{6}$/);
     expectNoCodeInLogs(sent);
   });
 
@@ -330,7 +351,27 @@ describe('POST /api/auth/reset-password', () => {
 
     db.otpCode.findFirst.mockResolvedValue(otpRow('555111', { expiresAt: new Date(0) }));
     const expired = await reset({ email: 'alice@test.local', code: '555111', newPassword: 'abcdefgh' });
-    expect(await readJson(expired)).toEqual({ error: 'Le code a expiré. Demandez un nouveau code.' });
+    expect(await readJson(expired)).toEqual({ error: GENERIC_RESET_ERROR });
+    expect(db.user.update).not.toHaveBeenCalled();
+  });
+
+  it('anti-énumération : compte inconnu, sans code ou code faux → réponse identique', async () => {
+    db.user.findUnique.mockResolvedValueOnce(null);
+    const unknown = await reset({ email: 'ghost@x.tn', code: '111111', newPassword: 'abcdefgh' });
+
+    db.user.findUnique.mockResolvedValueOnce(user());
+    db.otpCode.findFirst.mockResolvedValueOnce(null);
+    const noCode = await reset({ email: 'alice@test.local', code: '111111', newPassword: 'abcdefgh' });
+
+    db.user.findUnique.mockResolvedValueOnce(user());
+    db.otpCode.findFirst.mockResolvedValueOnce(otpRow('555111'));
+    db.otpCode.update.mockResolvedValueOnce(otpRow('555111', { attempts: 1 }));
+    const wrong = await reset({ email: 'alice@test.local', code: '000000', newPassword: 'abcdefgh' });
+
+    for (const r of [unknown, noCode, wrong]) {
+      expect(r.status).toBe(400);
+      expect(await readJson(r)).toEqual({ error: GENERIC_RESET_ERROR });
+    }
     expect(db.user.update).not.toHaveBeenCalled();
   });
 

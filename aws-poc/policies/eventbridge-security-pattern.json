@@ -1,0 +1,14 @@
+{
+  "source": ["aws.s3", "aws.cloudtrail", "aws.ec2", "aws.iam", "aws.kms"],
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventName": [
+      "PutBucketPolicy", "DeleteBucketPolicy", "PutBucketAcl", "PutObjectAcl",
+      "PutBucketPublicAccessBlock", "DeleteBucketPublicAccessBlock",
+      "PutAccountPublicAccessBlock", "DeleteAccountPublicAccessBlock",
+      "StopLogging", "DeleteTrail", "UpdateTrail",
+      "AuthorizeSecurityGroupIngress",
+      "DisableKey", "ScheduleKeyDeletion"
+    ]
+  }
+}

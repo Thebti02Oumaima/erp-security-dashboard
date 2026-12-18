@@ -1,0 +1,7 @@
+[Unit]
+Description=Sécu-ERP PostgreSQL backup to S3
+After=docker.service
+[Service]
+Type=oneshot
+EnvironmentFile=/opt/erp/backup.conf
+ExecStart=/opt/erp/aws-poc/scripts/backup-to-s3.sh ${BACKUP_BUCKET}

@@ -1,0 +1,8 @@
+{"Version":"2012-10-17","Statement":[
+ {"Sid":"AllowEventBridgeAndCloudWatch","Effect":"Allow",
+  "Principal":{"Service":["events.amazonaws.com","cloudwatch.amazonaws.com"]},
+  "Action":"sns:Publish","Resource":"TOPIC_ARN",
+  "Condition":{"StringEquals":{"aws:SourceAccount":"ACCOUNT_ID"}}},
+ {"Sid":"DenyInsecureTransport","Effect":"Deny","Principal":"*","Action":"sns:Publish","Resource":"TOPIC_ARN",
+  "Condition":{"Bool":{"aws:SecureTransport":"false"}}}
+]}

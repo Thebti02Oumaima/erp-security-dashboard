@@ -19,7 +19,9 @@ import { Shield, KeyRound, AlertCircle, Loader2, RefreshCw, CheckCircle2 } from 
 function VerifyOtpContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const emailParam = searchParams.get('email') || '';
+  // Destination déjà masquée côté serveur ; affichage uniquement (aucune
+  // décision de sécurité ne repose sur ce paramètre).
+  const destParam = searchParams.get('dest') || '';
 
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''));
   const [loading, setLoading] = useState(false);
@@ -172,7 +174,7 @@ function VerifyOtpContent() {
           <h1 className="text-2xl font-bold text-white">Vérification de sécurité</h1>
           <p className="text-sm text-[#8b949e] mt-1">
             Entrez le code à 6 chiffres envoyé à{' '}
-            <strong className="text-white">{emailParam || 'votre adresse email'}</strong>.
+            <strong className="text-white">{destParam || 'votre adresse email'}</strong>.
           </p>
         </div>
 

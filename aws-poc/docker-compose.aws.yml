@@ -1,0 +1,132 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Sécu-ERP — PoC AWS (EC2, us-east-1). Fichier DISTINCT de docker-compose.yml :
+# la stack locale n'est pas modifiée.
+#
+#   docker compose -f docker-compose.aws.yml --env-file /opt/erp/.env up -d --build
+#
+# Différences avec la stack locale :
+#  • pas de n8n (reste hors AWS) ;
+#  • TLS terminé par l'ALB (certificat ACM) → Caddy écoute en HTTP :80, joignable
+#    UNIQUEMENT depuis le Security Group de l'ALB ;
+#  • Mailpit (SMTP de capture) pour les codes OTP — UI liée à 127.0.0.1 sur
+#    l'instance, consultable via SSM Session Manager uniquement ;
+#  • logs des conteneurs envoyés dans CloudWatch Logs (pilote awslogs,
+#    groupe /erp-poc/app chiffré par la CMK KMS) via le rôle d'instance.
+# ─────────────────────────────────────────────────────────────────────────────
+
+x-cwlogs: &cwlogs
+  driver: awslogs
+  options:
+    awslogs-region: us-east-1
+    awslogs-group: /erp-poc/app
+    tag: "{{.Name}}"
+
+services:
+  postgres:
+    image: postgres:16.15
+    container_name: erp_security_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:?POSTGRES_DB}"
+      POSTGRES_USER: "${POSTGRES_USER:?POSTGRES_USER}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD}"
+    expose: ["5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *cwlogs
+
+  migrate:
+    build: { context: ../web, target: migrator }
+    container_name: erp_security_migrate
+    restart: "no"
+    environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      ADMIN_EMAIL: "${ADMIN_EMAIL:-}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+      ANALYST_EMAIL: "${ANALYST_EMAIL:-}"
+      ANALYST_PASSWORD: "${ANALYST_PASSWORD:-}"
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging: *cwlogs
+
+  log-generator:
+    build: ../log-generator
+    container_name: erp_security_log_generator
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      INTERVAL_MS: "${LOG_INTERVAL_MS:-10000}"
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    logging: *cwlogs
+
+  web:
+    build: { context: ../web, target: runner }
+    container_name: erp_security_web
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      NODE_ENV: production
+      NEXTAUTH_URL: "${NEXTAUTH_URL:?NEXTAUTH_URL}"
+      NEXTAUTH_SECRET: "${NEXTAUTH_SECRET:?NEXTAUTH_SECRET}"
+      N8N_WEBHOOK_SECRET: "${N8N_WEBHOOK_SECRET:?N8N_WEBHOOK_SECRET}"
+      LOG_INTEGRITY_SECRET: "${LOG_INTEGRITY_SECRET:?LOG_INTEGRITY_SECRET}"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: "Sécu-ERP <no-reply@secu-erp.tn>"
+      # Redirection des emails de sécurité de comptes précis (ex. admin) vers une
+      # vraie boîte via un relais SMTP authentifié (secret erp-poc/smtp). Vide =
+      # désactivé : tous les emails restent capturés par Mailpit.
+      OTP_RECIPIENT_MAP: "${OTP_RECIPIENT_MAP:-}"
+      SMTP_RELAY_HOST: "${SMTP_RELAY_HOST:-}"
+      SMTP_RELAY_PORT: "${SMTP_RELAY_PORT:-587}"
+      SMTP_RELAY_USER: "${SMTP_RELAY_USER:-}"
+      SMTP_RELAY_PASS: "${SMTP_RELAY_PASS:-}"
+      AI_MODE: mock
+      RATE_LIMIT_MAX: "60"
+    expose: ["3000"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    logging: *cwlogs
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    container_name: erp_security_caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"            # Security Group : source = SG de l'ALB uniquement
+    volumes:
+      - ./Caddyfile.aws:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      web: { condition: service_healthy }
+    logging: *cwlogs
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    container_name: erp_security_mailpit
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      MP_MAX_MESSAGES: "200"
+    expose: ["1025"]
+    ports:
+      - "127.0.0.1:8025:8025"   # jamais exposé : lecture via SSM uniquement
+
+volumes:
+  pgdata:
+  caddy_data:

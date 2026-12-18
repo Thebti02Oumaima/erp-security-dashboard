@@ -1,0 +1,7 @@
+[Unit]
+Description=Sécu-ERP backup every 6 hours (RPO 6 h)
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+Persistent=true
+[Install]
+WantedBy=timers.target

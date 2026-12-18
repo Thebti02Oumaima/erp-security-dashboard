@@ -15,6 +15,7 @@ import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 import { createOtpForUser } from '@/lib/otp';
 import { sendOtpEmail } from '@/lib/mailer';
+import { maskEmail, resolveOtpRecipient } from '@/lib/otp-recipient';
 
 // Hash bidon — même durée de réponse si l'email n'existe pas.
 // Il DOIT avoir le même coût bcrypt que les vrais hashs (12 : seed,
@@ -122,7 +123,13 @@ export async function POST(req: NextRequest) {
 
   // Stocker le userId signé dans un cookie httpOnly sécurisé
   const signedValue = signUserId(user.id);
-  const res = NextResponse.json({ ok: true, email: user.email });
+  // Destination réelle de l'OTP, masquée (ex. t***a@gmail.com) : affichée par
+  // l'écran de vérification. Renvoyée seulement après un mot de passe correct.
+  const res = NextResponse.json({
+    ok: true,
+    email: user.email,
+    destination: maskEmail(resolveOtpRecipient(user.email).to),
+  });
 
   res.cookies.set(PENDING_COOKIE, signedValue, {
     httpOnly: true,

@@ -10,10 +10,26 @@ web/build/
 web/coverage/
 web/*.tsbuildinfo
 
-# Environnement
+# Environnement : tout fichier .env (y compris .env.production, .env.bak-*)
+# sauf le modèle versionné .env.example
 .env
 .env.local
 .env.*.local
+.env.*
+!.env.example
+
+# Sauvegardes de fichiers (peuvent contenir des secrets, ex. .env.bak-*)
+*.bak
+*.bak-*
+*.bak.*
+
+# Clés privées et conteneurs de clés (en plus de *.pem plus bas)
+*.key
+*.p12
+*.pfx
+
+# Identifiants AWS CLI éventuellement copiés dans le dépôt
+.aws/
 
 # Logs
 *.log

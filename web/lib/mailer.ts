@@ -11,8 +11,21 @@
  *   OTP_REDIRECT_EMAIL — (Optionnel) Si renseigné, redirige TOUS les codes OTP
  *                        vers cet email connu (très pratique pour recevoir les codes
  *                        sur votre vrai email même avec admin@gmail.com).
+ *
+ * Redirection PAR COMPTE vers une vraie boîte (voir lib/otp-recipient.ts) :
+ *   OTP_RECIPIENT_MAP  — ex: "admin@gmail.com=moi@gmail.com" ; seuls ces comptes
+ *                        passent par le relais ci-dessous, les autres restent
+ *                        sur le transport par défaut (Mailpit).
+ *   SMTP_RELAY_HOST / SMTP_RELAY_PORT / SMTP_RELAY_USER / SMTP_RELAY_PASS
+ *                      — relais SMTP authentifié (ex: compte Gmail expéditeur dédié
+ *                        + mot de passe d'application). TLS obligatoire.
+ *
+ * Aucun code ni identifiant SMTP n'est jamais journalisé ; le code n'apparaît
+ * pas non plus dans l'objet du message (visible dans les notifications).
  */
 import nodemailer from 'nodemailer';
+import { logger } from '@/lib/logger';
+import { maskEmail, resolveOtpRecipient } from '@/lib/otp-recipient';
 
 function createTransport() {
   const host = process.env.SMTP_HOST;
@@ -32,19 +45,52 @@ function createTransport() {
   });
 }
 
+/** Relais authentifié réservé aux destinataires de OTP_RECIPIENT_MAP. */
+function createRelayTransport() {
+  const host = process.env.SMTP_RELAY_HOST;
+  const user = process.env.SMTP_RELAY_USER;
+  const pass = process.env.SMTP_RELAY_PASS;
+  if (!host || !user || !pass) {
+    throw new Error('Relais SMTP non configuré : envoi refusé.');
+  }
+  const port = Number(process.env.SMTP_RELAY_PORT || 587);
+  return nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    requireTLS: port !== 465, // STARTTLS exigé : jamais d'identifiants en clair
+    tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
+    auth: { user, pass },
+  });
+}
+
+interface SecurityMail {
+  kind: 'login' | 'password_reset';
+  subject: string;
+  text: string;
+  html: string;
+}
+
+/** Choisit destinataire, transport et expéditeur, puis envoie. */
+async function deliver(accountEmail: string, mail: SecurityMail): Promise<void> {
+  const { to, channel } = resolveOtpRecipient(accountEmail);
+  const transporter = channel === 'relay' ? createRelayTransport() : createTransport();
+  const from = channel === 'relay'
+    ? `Sécu-ERP <${process.env.SMTP_RELAY_USER}>`
+    : process.env.SMTP_FROM ?? `Sécu-ERP <${process.env.SMTP_USER ?? 'no-reply@secu-erp.local'}>`;
+
+  await transporter.sendMail({ from, to, subject: mail.subject, text: mail.text, html: mail.html });
+  // Trace sans aucun secret : destinataire masqué et canal uniquement.
+  logger.info('security_email_sent', { kind: mail.kind, recipient: maskEmail(to), channel });
+}
+
 /**
  * Envoie un email OTP de connexion à l'utilisateur.
  */
 export async function sendOtpEmail(to: string, code: string): Promise<void> {
-  const targetEmail = process.env.OTP_REDIRECT_EMAIL || to;
-  const from = process.env.SMTP_FROM ?? `Sécu-ERP <${process.env.SMTP_USER ?? 'no-reply@secu-erp.local'}>`;
-
-  const transporter = createTransport();
-
-  await transporter.sendMail({
-    from,
-    to: targetEmail,
-    subject: `[Sécu-ERP] Code de vérification : ${code}`,
+  await deliver(to, {
+    kind: 'login',
+    subject: '[Sécu-ERP] Votre code de vérification',
     text: [
       'Bonjour,',
       '',
@@ -127,15 +173,9 @@ export async function sendOtpEmail(to: string, code: string): Promise<void> {
  * Envoie un email de réinitialisation de mot de passe (avec code OTP).
  */
 export async function sendPasswordResetEmail(to: string, code: string): Promise<void> {
-  const targetEmail = process.env.OTP_REDIRECT_EMAIL || to;
-  const from = process.env.SMTP_FROM ?? `Sécu-ERP <${process.env.SMTP_USER ?? 'no-reply@secu-erp.local'}>`;
-
-  const transporter = createTransport();
-
-  await transporter.sendMail({
-    from,
-    to: targetEmail,
-    subject: `[Sécu-ERP] Réinitialisation de votre mot de passe : ${code}`,
+  await deliver(to, {
+    kind: 'password_reset',
+    subject: '[Sécu-ERP] Réinitialisation de votre mot de passe',
     text: [
       'Bonjour,',
       '',

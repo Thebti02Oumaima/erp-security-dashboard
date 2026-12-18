@@ -1,0 +1,21 @@
+Tests de bout en bout via l'ALB — 2026-12-15T15:24Z (us-east-1)
+Cible : https://erp-poc-alb-893092911.us-east-1.elb.amazonaws.com
+GET /api/health                      -> 200 {"status":"ok","database":"connected"}
+GET /login (en-têtes)                -> HTTP/2 200 ; strict-transport-security: max-age=63072000; includeSubDomains; preload ; x-frame-options: DENY
+SQLi  ?search=1' OR '1'='1' UNION SELECT password FROM users--   -> 403 (WAF AWS-SQLi)
+XSS   ?next=<script>alert(document.cookie)</script>              -> 403 (WAF AWS-Common)
+Log4Shell User-Agent ${jndi:ldap://...}                            -> 403 (WAF AWS-KnownBadInputs)
+Client limité à TLS 1.1                                           -> échec de la poignée de main (politique ELBSecurityPolicy-TLS13-1-2-2021-06)
+Note : la redirection HTTP->HTTPS (listener 80, 301) n'a pas pu être vérifiée depuis l'environnement de test (proxy sortant HTTPS uniquement) ; à vérifier depuis un navigateur.
+
+Mise à jour — 2026-12-18 (us-east-1), configuration actuelle
+Certificat du listener 443 : certificat importé dans ACM, émis par la CA privée mkcert de l'administrateur
+  (SAN = erp-poc-alb-893092911.us-east-1.elb.amazonaws.com, RSA-2048, valide jusqu'au 2029-03-18).
+  Reconnu uniquement sur le poste Windows de l'administrateur (racine mkcert installée) ; non reconnu publiquement.
+Tests réalisés par l'administrateur depuis son poste Windows, validation du certificat active (sans -k) :
+GET http://…/login?test=1  -> HTTP 301, Location https://erp-poc-alb-893092911.us-east-1.elb.amazonaws.com:443/login?test=1
+GET https://…/api/health   -> 200 {"status":"ok",...}, aucune erreur de certificat
+Navigateur (Edge/Chrome)   -> /login chargée en HTTPS, cadenas sans avertissement
+Corroboration CloudWatch (AWS/ApplicationELB, depuis 22:15Z) : HTTPCode_ELB_3XX_Count = 1, HTTPCode_Target_2XX_Count = 246,
+  HTTPCode_ELB_5XX_Count = 0, HTTPCode_Target_5XX_Count = 0.
+=> La note du 2026-12-15 ci-dessus (redirection non vérifiée) est levée : redirection HTTP->HTTPS vérifiée (301).
